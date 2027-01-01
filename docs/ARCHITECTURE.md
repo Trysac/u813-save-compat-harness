@@ -1,30 +1,59 @@
 # Architecture
 
-## Purpose
+`save-compat-harness` keeps saved games from every shipped version of a game, opens them with the new build, and checks progress fields against per-field rules. Package `savecompatharness`, module `github.com/Trysac/u813-save-compat-harness`.
 
-`github.com/Trysac/u813-save-compat-harness` is a small, dependency-free Go library: Engine-neutral harness that keeps saved games from every shipped version, opens them with the new build and checks progress fields against per-field rules
+## Engine-neutral contract
 
-## Shape
+The harness never parses a save format. The game provides a command that takes one argument, the path of a working copy of a save, and prints a JSON object with progress fields (for example `level`, `coins`, `unlocks`).
 
-```text
-caller code --> package savecompatharness (repository root)
-                    |
-                    +-- pure functions, no I/O, no global mutable state
-                    +-- internal/ (optional private helpers)
-```
+| Game command result | Meaning |
+|---|---|
+| exit 0 and a JSON object | opened; the fields are the progress |
+| the same object with `recovered_from_backup: true` | recovered from a backup |
+| exit 10, or an object with an `error` key | controlled refusal |
+| any other exit code, invalid or oversized output | crash |
+| no answer within `timeout_ms` | timeout |
 
-- **Public API**: every exported identifier of the root package. Unexported identifiers and
-  `internal/` packages may change without a major version.
-- **Errors**: invalid input returns an error; exported sentinel errors (such as `ErrBlank`) let
-  callers branch with `errors.Is`. The library never panics on input, prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept an interface (`io.Reader` or a small
-  custom one) instead of opening resources, and record the choice in an ADR.
+## Layout
 
-## Quality contract
+| File | Content |
+|---|---|
+| `savecompatharness.go` | typed error, limits, bounded file reading |
+| `config.go` | the limits file: per-field rules, declared conversions, timeout |
+| `collection.go` | the collection manifest and `Add` |
+| `runner.go` | `Runner` and `ExecRunner`, which calls only the game command |
+| `run.go` | `Run`, `MutateRun`, `Mutants` and the field comparison |
+| `report.go` | the tool-report.v1 report, verdicts and exit codes |
+| `cli.go`, `cmd/savecompat` | the command line |
+| `internal/samplegame` | a synthetic sample game (three versions) used by the tests |
+| `docs/schemas/` | the tool-report.v1 schema the tests validate against |
+| `examples/` | adapters for Unity (C#) and C++ (u726), run by hand |
 
-`scripts/check` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+## Collection
 
-## Decisions
+`<root>/collection.json` lists entries. Each entry has an id (version plus 12 hex digits of the sha256), the save format number, the stored copy under `saves/`, its sha256 and the expected summary. `add` writes only with `--apply`. Checks work on a temporary copy of each save, so the stored originals keep their sha256. A stored copy that is missing, locked (a `.lock` file or an open failure) or whose sha256 no longer matches is reported as `missing`, `locked` or `damaged`.
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+## Rules
+
+- `equal`: the value equals the expectation.
+- `no-decrease`: numbers do not shrink, lists keep every element, other values stay equal.
+- Declared conversion: `conversions[<old format>][<field>]` with `multiply`, `add` or `map`. The presence of `conversions[<old format>]` declares the format conversion. A save whose format differs from `current_format` without it gives `conversion-missing`.
+- A field in a summary without a rule gives `no-limit`; a field the build no longer reports gives `field-lost`; a missing measure is `null`, never 0.
+
+The loader rewriting the copy gives a `loader-rewrote` warning that records the sha256 before and after. Rewriting it to an empty file, or to a file with an empty progress object, also gives `empty-overwrite` (error).
+
+## Mutation
+
+`mutate` builds truncated, damaged, empty and future-version copies without reading the format (the future one prepends `future_prefix`). Only a controlled error or a recovery with progress passes. A crash, a timeout or an empty progress object is an error; an accepted mutant without recovery is a warning. With `--apply` the mutants are also written under `<root>/mutants`.
+
+## Verdicts and exit codes
+
+Verdict `pass`, `fail` (an error finding), `advisory` (warnings only) or `not_measured` (an empty collection). Exit codes: 0 pass or advisory, 1 error findings, 2 usage or configuration, 3 not measured. Over a batch 2 wins, then 3, then 1 (`CombineExit`). Empty input is 3, never pass.
+
+## Limits
+
+Saves 64 MiB, limits and summary files 1 MiB, manifest 16 MiB, 10000 entries, game output 1 MiB, JSON depth 32. Errors are `*Error` with a stable `Code`.
+
+## Fixtures
+
+The sample game and its saves are synthetic: a text format invented for the tests, generated by Go code in `internal/samplegame`, with no content from any game. Failing fixtures cover a format change without conversion and a loader that silently drops a field. Conversion of saves and cloud saves are out of scope.
