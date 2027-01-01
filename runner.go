@@ -28,6 +28,10 @@ const KindTimeout Kind = "timeout"
 // ExitControlled is the exit code by which the game reports a controlled refusal.
 const ExitControlled = 10
 
+// ProgressPrefix starts the one output line that holds the progress object when the game also prints other lines.
+// Engines write their own start-up lines to the standard output, so a real player cannot print the object alone.
+const ProgressPrefix = "savecompat:"
+
 const keyRecovered = "recovered_from_backup"
 
 const keyError = "error"
@@ -115,7 +119,29 @@ func (r ExecRunner) Open(ctx context.Context, savePath string) (Outcome, error) 
 	return parseOutcome(out.buf.Bytes()), nil
 }
 
-func parseOutcome(data []byte) Outcome {
+// progressJSON returns the progress object's text: the rest of the single line that starts with ProgressPrefix, or the
+// whole output when no line has the prefix. Two marked lines are ambiguous and give nothing.
+func progressJSON(data []byte) []byte {
+	var marked []byte
+	found := false
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		rest, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte(ProgressPrefix))
+		if !ok {
+			continue
+		}
+		if found {
+			return nil
+		}
+		marked, found = rest, true
+	}
+	if found {
+		return marked
+	}
+	return data
+}
+
+func parseOutcome(output []byte) Outcome {
+	data := progressJSON(output)
 	if !jsonDepthOK(data, MaxJSONDepth) {
 		return Outcome{Kind: KindCrash}
 	}

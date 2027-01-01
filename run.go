@@ -219,6 +219,10 @@ func applyConversion(c Conversion, expected any) (any, bool) {
 		if v, ok := c.Map[key]; ok {
 			return v, true
 		}
+		if c.Multiply == nil && c.Add == 0 {
+			// A value the map does not list has no known conversion: accepting it unchanged would hide a loss.
+			return nil, false
+		}
 	}
 	n, isNumber := expected.(float64)
 	if !isNumber {
@@ -261,6 +265,7 @@ func noDecrease(expected, actual any) bool {
 }
 
 // MutateRun opens truncated, damaged, empty and future-version variants of every stored save.
+// The unchanged save is opened first: when it does not load, a refused variant proves nothing.
 // Only a controlled error or a recovery from backup passes. With apply, the variants are also
 // written under <root>/mutants.
 func MutateRun(ctx context.Context, root string, cfg Config, cfgSHA string, runner Runner, now func() time.Time, apply bool) (Report, error) {
@@ -276,6 +281,17 @@ func MutateRun(ctx context.Context, root string, cfg Config, cfgSHA string, runn
 		data, err := loadStored(root, e)
 		if err != nil {
 			rep.add(CodeOf(err), SeverityError, e.ID, nil, nil, err.Error())
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return Report{}, err
+		}
+		loads, err := intactLoads(ctx, runner, data)
+		if err != nil {
+			return Report{}, err
+		}
+		if !loads {
+			rep.add("intact-save-not-loaded", SeverityError, e.ID, nil, nil, "the game did not load the unchanged save, its mutants were not judged")
 			continue
 		}
 		for _, m := range Mutants(data, cfg.FuturePrefix) {
@@ -303,6 +319,16 @@ func MutateRun(ctx context.Context, root string, cfg Config, cfgSHA string, runn
 	}
 	rep.finish(len(coll.Entries))
 	return *rep, nil
+}
+
+func intactLoads(ctx context.Context, runner Runner, data []byte) (bool, error) {
+	loads := false
+	err := withWorkFile(data, func(path string) error {
+		out, err := runner.Open(ctx, path)
+		loads = out.Kind == KindOK && len(out.Progress) > 0
+		return err
+	})
+	return loads, err
 }
 
 func classifyMutant(rep *Report, subject string, out Outcome) {

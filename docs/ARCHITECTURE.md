@@ -27,7 +27,7 @@ The harness never parses a save format. The game provides a command that takes o
 | `cli.go`, `cmd/savecompat` | the command line |
 | `internal/samplegame` | a synthetic sample game (three versions) used by the tests |
 | `docs/schemas/` | the tool-report.v1 schema the tests validate against |
-| `docs/examples/` | adapters for Unity (C#) and C++ (u726), documented only |
+| `examples/` | adapters for Unity (C#) and C++ (u726), run by hand |
 
 ## Collection
 

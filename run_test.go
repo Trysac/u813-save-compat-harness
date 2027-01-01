@@ -57,12 +57,13 @@ func TestFieldRules(t *testing.T) {
 		{"no-decrease list type", nd, []any{"a"}, "a", "field-decreased"},
 		{"no-decrease type change", nd, float64(5), "5", "field-decreased"},
 		{"no-decrease string same", nd, "a", "a", ""},
+		{"convert mapped number passes", `{"current_format":2,"fields":{"x":{"rule":"equal"}},"conversions":{"1":{"x":{"map":{"5":6}}}}}`, float64(5), float64(6), ""},
 		{"convert multiply passes", cv, float64(5), float64(50), ""},
 		{"convert multiply fails", cv, float64(5), float64(5), "convert-mismatch"},
 		{"convert add passes", cvAdd, float64(5), float64(6), ""},
 		{"convert map passes", cvMap, "old", "new", ""},
 		{"convert map fails", cvMap, "old", "old", "convert-mismatch"},
-		{"convert map of a number", cvMap, float64(5), float64(5), ""},
+		{"convert number missing from the map", cvMap, float64(5), float64(5), "convert-mismatch"},
 		{"convert of a string fails", cvAdd, "s", "s", "convert-mismatch"},
 	}
 	for _, c := range cases {
@@ -288,9 +289,14 @@ func TestMutants(t *testing.T) {
 	}
 }
 
+// seqRunner loads the unchanged save, which is opened before each group of four mutants, and answers the mutants in order.
 func seqRunner(outs []sc.Outcome) fakeRunner {
-	i := 0
+	i, opened := 0, 0
 	return func(string) (sc.Outcome, error) {
+		opened++
+		if opened%5 == 1 {
+			return sc.Outcome{Kind: sc.KindOK, Progress: map[string]any{"x": float64(1)}}, nil
+		}
 		idx := i % len(outs)
 		i++
 		return outs[idx], nil
@@ -348,6 +354,27 @@ func TestMutateRunClassification(t *testing.T) {
 	}
 }
 
+func TestMutateRunNeedsTheUnchangedSaveToLoad(t *testing.T) {
+	cfg, digest := mustConfig(t, `{"current_format":1,"fields":{"x":{"rule":"equal"}}}`)
+	root := t.TempDir()
+	e := addSave(t, root, "1.0.0", 1, []byte("mutate-me-please-0123456789"), map[string]any{"x": float64(1)})
+	for _, out := range []sc.Outcome{
+		{Kind: sc.KindControlled}, {Kind: sc.KindCrash}, {Kind: sc.KindTimeout}, {Kind: sc.KindOK},
+	} {
+		opened := 0
+		runner := fakeRunner(func(string) (sc.Outcome, error) {
+			opened++
+			return out, nil
+		})
+		rep, err := sc.MutateRun(context.Background(), root, cfg, digest, runner, fixedNow, false)
+		f := findRule(rep, "intact-save-not-loaded")
+		if err != nil || rep.Verdict != "fail" || f == nil || f.Subject != e.ID || opened != 1 {
+			t.Fatalf("%s: opened %d, %+v %v", out.Kind, opened, rep, err)
+		}
+		assertSchema(t, rep)
+	}
+}
+
 func TestMutateRunSeesMutantsAndStoredProblems(t *testing.T) {
 	cfgText := `{"current_format":1,"fields":{"x":{"rule":"equal"}},"future_prefix":"NEXT\n"}`
 	cfg, digest := mustConfig(t, cfgText)
@@ -357,6 +384,9 @@ func TestMutateRunSeesMutantsAndStoredProblems(t *testing.T) {
 	var seen [][]byte
 	recorder := fakeRunner(func(path string) (sc.Outcome, error) {
 		raw, err := os.ReadFile(path)
+		if bytes.Equal(raw, data) {
+			return sc.Outcome{Kind: sc.KindOK, Progress: map[string]any{"x": float64(1)}}, err
+		}
 		seen = append(seen, raw)
 		return sc.Outcome{Kind: sc.KindControlled}, err
 	})
@@ -423,6 +453,15 @@ func TestExecRunner(t *testing.T) {
 	}
 	if out := openBuild(t, "garbage", v1, 0); out.Kind != sc.KindCrash {
 		t.Fatalf("garbage: %+v", out)
+	}
+	if out := openBuild(t, "engine-lines", v1, 0); out.Kind != sc.KindOK || out.Progress["level"] != float64(4) {
+		t.Fatalf("engine-lines: %+v", out)
+	}
+	if out := openBuild(t, "two-marked", v1, 0); out.Kind != sc.KindCrash {
+		t.Fatalf("two-marked: %+v", out)
+	}
+	if out := openBuild(t, "marked-garbage", v1, 0); out.Kind != sc.KindCrash {
+		t.Fatalf("marked-garbage: %+v", out)
 	}
 	if out := openBuild(t, "softerror", v1, 0); out.Kind != sc.KindControlled {
 		t.Fatalf("softerror: %+v", out)
@@ -549,7 +588,7 @@ func TestMutateSampleGame(t *testing.T) {
 	root := t.TempDir()
 	addSave(t, root, "1.0.0", 1, samplegame.Generate(1, 3, 10, []string{"a"}), map[string]any{"level": float64(3)})
 	rep := mutateSample(t, root, "hang")
-	if findRule(rep, "mutant-timeout") == nil || rep.Verdict != "fail" {
+	if findRule(rep, "intact-save-not-loaded") == nil || rep.Verdict != "fail" {
 		t.Fatalf("hang: %+v", rep.Findings)
 	}
 }

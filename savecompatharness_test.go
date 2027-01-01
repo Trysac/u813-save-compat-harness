@@ -359,6 +359,14 @@ func TestAddErrors(t *testing.T) {
 	wantCode(t, err, sc.CodeUsage)
 	_, err = sc.Add(root, sc.AddOptions{SavePath: filepath.Join(dir, "none.sav"), Version: "1.2.0", Format: 1, Summary: sum})
 	wantCode(t, err, "missing")
+	if _, err = sc.Add(root, sc.AddOptions{SavePath: good, Version: "1.2.0", Format: 1, Summary: sum, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sc.Add(root, sc.AddOptions{SavePath: good, Version: "1.2.0", Format: 2, Summary: sum, Apply: true})
+	wantCode(t, err, sc.CodeUsage)
+	other := map[string]any{"a": float64(2)}
+	_, err = sc.Add(root, sc.AddOptions{SavePath: good, Version: "1.2.0", Format: 1, Summary: other, Apply: true})
+	wantCode(t, err, sc.CodeUsage)
 	_, err = sc.Add(root, sc.AddOptions{SavePath: empty, Version: "1.2.0", Format: 1, Summary: sum})
 	wantCode(t, err, "damaged")
 	_, err = sc.Add(root, sc.AddOptions{SavePath: locked, Version: "1.2.0", Format: 1, Summary: sum})
@@ -382,6 +390,7 @@ func TestLoadCollectionCorrupt(t *testing.T) {
 	bad := []string{
 		`{not json`,
 		`{"entries":[],"other":1}`,
+		`{"entries":[]}{"entries":[]}`,
 		`{"entries":[{"id":"x"}]}`,
 	}
 	for _, text := range bad {

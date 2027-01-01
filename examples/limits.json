@@ -1,0 +1,13 @@
+{
+  "current_format": 3,
+  "timeout_ms": 30000,
+  "fields": {
+    "level": {"rule": "equal"},
+    "coins": {"rule": "no-decrease"},
+    "unlocks": {"rule": "no-decrease"}
+  },
+  "conversions": {
+    "1": {"level": {"add": 1}, "coins": {"multiply": 100}},
+    "2": {"level": {"add": 1}}
+  }
+}

@@ -3,8 +3,11 @@ package savecompatharness
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 )
 
@@ -102,6 +105,9 @@ func LoadCollection(root string) (Collection, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Collection{}, newError(CodeDamaged, "collection manifest is not valid JSON")
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Collection{}, newError(CodeDamaged, "collection manifest has data after the JSON document")
+	}
 	if len(c.Entries) > MaxEntries {
 		return Collection{}, newError(CodeLimit, "collection holds more than %d saves", MaxEntries)
 	}
@@ -121,7 +127,11 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // Add stores a copy of a save in the collection under root. It is idempotent for the same
@@ -153,6 +163,9 @@ func Add(root string, opts AddOptions) (Entry, error) {
 	}
 	for _, e := range coll.Entries {
 		if e.ID == id {
+			if e.Format != opts.Format || !reflect.DeepEqual(e.Summary, opts.Summary) {
+				return Entry{}, newError(CodeUsage, "save %s is already stored with a different format or summary", id)
+			}
 			return e, nil
 		}
 	}

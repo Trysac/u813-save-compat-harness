@@ -93,6 +93,15 @@ func Main(args []string, stdout io.Writer) int {
 	case "garbage":
 		_, _ = io.WriteString(stdout, "not json")
 		return 0
+	case "engine-lines":
+		_, _ = io.WriteString(stdout, "[Engine] start {\"level\":9}\n\nsavecompat:{\"level\":4}\r\n[Engine] stop\n")
+		return 0
+	case "two-marked":
+		_, _ = io.WriteString(stdout, "savecompat:{\"level\":4}\nsavecompat:{\"level\":5}\n")
+		return 0
+	case "marked-garbage":
+		_, _ = io.WriteString(stdout, "{\"level\":4}\nsavecompat:not json\n")
+		return 0
 	case "softerror":
 		_, _ = io.WriteString(stdout, `{"error":"refused"}`)
 		return 0

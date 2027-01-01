@@ -8,7 +8,7 @@ Old saves must be opened by a new build without the harness knowing any engine o
 
 ## Decision
 
-The harness copies each save to a temporary working file and calls a game command with that path as its only argument; the command prints progress JSON. Exit code 10 or an error key is a controlled refusal, recovered_from_backup marks a recovery, anything else is a crash or timeout. Field rules (equal, no-decrease, declared conversions per old format) live in one limits file. Results are a tool-report.v1 document with typed findings, exit codes 0/1/2/3, and an empty collection is not_measured. Mutations are built from bytes without reading the format.
+The harness copies each save to a temporary working file and calls a game command with that path as its only argument; the command prints progress JSON, alone or on one line marked `savecompat:` when the engine prints other lines. Exit code 10 or an error key is a controlled refusal, recovered_from_backup marks a recovery, anything else is a crash or timeout. Field rules (equal, no-decrease, declared conversions per old format) live in one limits file. Results are a tool-report.v1 document with typed findings, exit codes 0/1/2/3, and an empty collection is not_measured. Mutations are built from bytes without reading the format.
 
 ## Consequences
 
