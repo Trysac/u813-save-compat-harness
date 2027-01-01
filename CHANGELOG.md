@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add the save-compat-harness library and `savecompat` command (add, run, mutate) with per-field rules, declared conversions, mutation checks, tool-report.v1 reports and a synthetic sample game.
 - Initial project structure from the factory utility template.
