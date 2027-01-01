@@ -1,0 +1,16 @@
+# save-compat-harness
+
+> Engine-neutral harness that keeps saved games from every shipped version, opens them with the new build and checks progress fields against per-field rules Go module `github.com/Trysac/u813-save-compat-harness`, package `savecompatharness`, MIT licensed,
+> Go >= 1.23, standard library only.
+
+## Docs
+
+- [README](README.md): problem, install, usage example
+- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
+- [Architecture](docs/ARCHITECTURE.md): shape of the package and its public API
+- [Testing](docs/TESTING.md): how to run and extend the tests
+
+## Optional
+
+- [Stack](docs/STACK.md): tools used and discarded
+- [Changelog](CHANGELOG.md): release history
