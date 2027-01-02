@@ -1,5 +1,7 @@
 # save-compat-harness
 
+> **Level: L2.** Tested on 2027-01-01 with Unity 6000.3.27f1 and a C++ program, on Windows. CI does not run the engine. Cases, results and limits: [evidence/2027-01-01](evidence/2027-01-01/README.md).
+
 Engine-neutral harness that keeps saved games from every shipped version, opens them with the new build and checks progress fields against per-field rules. An update that silently drops player progress goes unnoticed when no test covers old saves; this tool makes old saves part of the tests.
 
 ## Install

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add the results of the engine run of 2027-01-01 in `evidence/`, and state the tested level and engine in the README.
 - Add the save-compat-harness library and `savecompat` command (add, run, mutate) with per-field rules, declared conversions, mutation checks, tool-report.v1 reports and a synthetic sample game.
 - Accept progress on one line marked `savecompat:`, so engines that print their own lines to standard output can be used.
 - Add runnable adapters for Unity (C#) and C++ with u726 in `examples/`, replacing the sketches in `docs/examples/`.
